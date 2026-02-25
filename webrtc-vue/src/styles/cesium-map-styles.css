@@ -1,0 +1,90 @@
+/* 共享的 Cesium 地图组件样式 */
+
+/* 设备标签样式 */
+.custom-device-label {
+  position: absolute;
+  zIndex: 1000;
+  pointerEvents: none; /* 允许鼠标事件穿透 */
+  transform: translate(-50%, -100%); /* 居中对齐并位于坐标点上方 */
+  display: flex;
+  flexDirection: column;
+  alignItems: center;
+}
+
+/* 设备标记点 */
+.device-point {
+  width: 15px;
+  height: 15px;
+  backgroundColor: #4CAF50; /* 绿色背景 */
+  border: 2px solid #2E7D32; /* 深绿色边框 */
+  borderRadius: 50%; /* 圆形 */
+  display: flex;
+  alignItems: center;
+  justifyContent: center;
+  fontSize: 10px;
+  color: white;
+  fontWeight: bold;
+  boxShadow: 0 0 4px rgba(0, 0, 0, 0.5); /* 添加阴影提升视觉效果 */
+}
+
+/* 设备标签文字 */
+.device-text {
+  color: white;
+  backgroundColor: rgba(0, 0, 0, 0.6); /* 半透明黑色背景 */
+  padding: 4px 8px;
+  borderRadius: 4px;
+  fontSize: 14px;
+  fontFamily: monospace;
+  marginTop: 5px;
+  whiteSpace: nowrap; /* 防止文字换行 */
+  boxShadow: 0 2px 4px rgba(0, 0, 0, 0.3); /* 添加阴影提升视觉效果 */
+}
+
+/* 高亮设备标签样式 */
+.custom-device-label.highlighted .device-point {
+  backgroundColor: yellow !important;
+  borderColor: orange !important;
+  boxShadow: 0 0 15px yellow !important;
+  transform: scale(1.2) !important;
+  transition: all 0.3s ease !important;
+}
+
+/* 设备标签元素样式 */
+.custom-label-element {
+  position: absolute;
+  zIndex: 1000;
+  pointerEvents: none; /* 允许鼠标事件穿透 */
+  transform: translate(-50%, -100%); /* 居中对齐并位于坐标点上方 */
+  display: flex;
+  flexDirection: column;
+  alignItems: center;
+}
+
+/* 标记点 */
+.label-point {
+  width: 15px;
+  height: 15px;
+  backgroundColor: #4CAF50; /* 绿色背景 */
+  border: 2px solid #2E7D32; /* 深绿色边框 */
+  borderRadius: 50%; /* 圆形 */
+  display: flex;
+  alignItems: center;
+  justifyContent: center;
+  fontSize: 10px;
+  color: white;
+  fontWeight: bold;
+  boxShadow: 0 0 4px rgba(0, 0, 0, 0.5); /* 添加阴影提升视觉效果 */
+}
+
+/* 标签文字 */
+.label-text {
+  color: white;
+  backgroundColor: rgba(0, 0, 0, 0.6); /* 半透明黑色背景 */
+  padding: 4px 8px;
+  borderRadius: 4px;
+  fontSize: 14px;
+  fontFamily: monospace;
+  marginTop: 5px;
+  whiteSpace: nowrap; /* 防止文字换行 */
+  boxShadow: 0 2px 4px rgba(0, 0, 0, 0.3); /* 添加阴影提升视觉效果 */
+}

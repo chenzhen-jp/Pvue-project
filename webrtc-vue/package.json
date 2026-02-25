@@ -1,0 +1,80 @@
+{
+  "name": "webrtc-streamer-vue",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "serve": "vue-cli-service serve",
+    "build": "vue-cli-service build",
+    "lint": "vue-cli-service lint",
+    "dev": "npm run kill-port && concurrently \"npm run serve\" \"npm run start-webrtc-streamer\"",
+    "kill-port": "taskkill /im webrtc-streamer.exe /f || echo No webrtc-streamer process found",
+    "start-webrtc-streamer": "cd webrtc-streamer/bin && webrtc-streamer.exe -c ../share/webrtc-streamer/config.json -H 0.0.0.0:9000"
+  },
+  "dependencies": {
+    "ag-grid-community": "^30.0.0",
+    "ag-grid-vue3": "^30.0.0",
+    "browserify-zlib": "^0.2.0",
+    "buffer": "^6.0.3",
+    "cesium": "^1.137.0",
+    "core-js": "^3.6.5",
+    "crypto-browserify": "^3.12.1",
+    "express": "^4.22.1",
+    "https-browserify": "^1.0.0",
+    "path-browserify": "^1.0.1",
+    "stream-browserify": "^3.0.0",
+    "stream-http": "^3.2.0",
+    "util": "^0.12.5",
+    "vm-browserify": "^1.1.2",
+    "vue": "^3.0.0",
+    "vue-router": "^4.0.0",
+    "vuex": "^4.0.0",
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.12.16",
+    "@babel/eslint-parser": "^7.12.16",
+    "@types/cesium": "^1.67.14",
+    "@vue/cli": "^5.0.0",
+    "@vue/cli-plugin-babel": "^5.0.0",
+    "@vue/cli-plugin-eslint": "^5.0.0",
+    "@vue/cli-service": "^5.0.0",
+    "concurrently": "^9.2.1",
+    "eslint": "^8.0.0",
+    "eslint-plugin-vue": "^9.0.0",
+    "file-loader": "^6.2.0",
+    "sass": "^1.26.5",
+    "sass-loader": "^8.0.2",
+    "url": "^0.11.4",
+    "worker-loader": "^3.0.8"
+  },
+  "eslintConfig": {
+    "root": true,
+    "env": {
+      "node": true
+    },
+    "globals": {
+      "google": "readonly"
+    },
+    "extends": [
+      "plugin:vue/vue3-essential",
+      "eslint:recommended"
+    ],
+    "parserOptions": {
+      "parser": "@babel/eslint-parser",
+      "ecmaVersion": 2020,
+      "sourceType": "module",
+      "requireConfigFile": false,
+      "babelOptions": {
+        "presets": [
+          "@vue/cli-plugin-babel/preset"
+        ]
+      }
+    },
+    "rules": {}
+  },
+  "browserslist": [
+    "> 1%",
+    "last 2 versions",
+    "not dead"
+  ]
+}

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>键盘控制安全测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #0a0e17;
+            color: #e0e0e0;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .test-section {
+            background-color: #1a2238;
+            border: 1px solid #00d4ff;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .test-title {
+            color: #00d4ff;
+            font-size: 20px;
+            margin-bottom: 15px;
+            border-bottom: 1px solid #00d4ff;
+            padding-bottom: 5px;
+        }
+        .control-panel {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .control-btn {
+            background-color: #2a3655;
+            color: #e0e0e0;
+            border: 1px solid #00d4ff;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .control-btn:hover {
+            background-color: #00d4ff;
+            color: #0a0e17;
+        }
+        .control-btn.active {
+            background-color: #00d4ff;
+            color: #0a0e17;
+        }
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        .status-ok { background-color: #2ed573; }
+        .status-error { background-color: #ff4757; }
+        .log-container {
+            background-color: #0a0e17;
+            border: 1px solid #333;
+            border-radius: 4px;
+            padding: 15px;
+            height: 300px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+        .log-entry {
+            margin-bottom: 5px;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        .log-info { background-color: rgba(0, 212, 255, 0.1); }
+        .log-warn { background-color: rgba(255, 193, 7, 0.1); }
+        .log-error { background-color: rgba(255, 71, 87, 0.1); }
+        .log-success { background-color: rgba(46, 213, 115, 0.1); }
+        .key-display {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .key-item {
+            background-color: #2a3655;
+            padding: 15px;
+            text-align: center;
+            border-radius: 4px;
+            border: 2px solid transparent;
+        }
+        .key-item.active {
+            border-color: #00d4ff;
+            background-color: #00d4ff;
+            color: #0a0e17;
+            font-weight: bold;
+        }
+        .instructions {
+            background-color: #2a3655;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border-left: 4px solid #00d4ff;
+        }
+        .security-report {
+            background-color: #1a2238;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            border: 1px solid #ff4757;
+        }
+        .report-title {
+            color: #ff4757;
+            font-size: 18px;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐 键盘控制安全测试平台</h1>
+            <p>验证键盘按键操作是否建立在获取控制权和手动操作基础上</p>
+        </div>
+
+        <div class="instructions">
+            <h3>📋 测试说明：</h3>
+            <ol>
+                <li>首先点击"获取控制权"按钮</li>
+                <li>然后切换到"手动操控"模式</li>
+                <li>使用WASD或方向键进行测试</li>
+                <li>观察安全验证和日志输出</li>
+                <li>尝试在不同状态下进行操作以验证安全性</li>
+            </ol>
+        </div>
+
+        <div class="test-section">
+            <div class="test-title">🎮 控制面板</div>
+            <div class="control-panel">
+                <button id="controlBtn" class="control-btn" onclick="toggleControl()">控制权（点击获取）</button>
+                <button id="modeBtn" class="control-btn" onclick="toggleMode()">自动作业</button>
+                <button class="control-btn" onclick="triggerEmergency()">急停</button>
+                <button class="control-btn" onclick="clearLogs()">清空日志</button>
+                <button class="control-btn" onclick="generateReport()">生成安全报告</button>
+            </div>
+            
+            <div style="margin-top: 15px;">
+                <span class="status-indicator status-ok" id="controlIndicator"></span>
+                <span>控制权状态: <strong id="controlStatus">未获取</strong></span>
+                
+                <span style="margin-left: 30px;" class="status-indicator status-error" id="modeIndicator"></span>
+                <span>控制模式: <strong id="modeStatus">自动作业</strong></span>
+                
+                <span style="margin-left: 30px;" class="status-indicator status-ok" id="deviceIndicator"></span>
+                <span>设备状态: <strong id="deviceStatus">已连接</strong></span>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <div class="test-title">⌨️ 键盘按键显示</div>
+            <div class="key-display">
+                <div class="key-item" id="key-W">W<br>(上)</div>
+                <div class="key-item" id="key-Up">↑<br>(上)</div>
+                <div class="key-item" id="key-A">A<br>(左)</div>
+                <div class="key-item" id="key-Left">←<br>(左)</div>
+                <div class="key-item" id="key-S">S<br>(下)</div>
+                <div class="key-item" id="key-Down">↓<br>(下)</div>
+                <div class="key-item" id="key-D">D<br>(右)</div>
+                <div class="key-item" id="key-Right">→<br>(右)</div>
+            </div>
+        </div>
+
+        <div class="test-section">
+            <div class="test-title">📝 实时日志</div>
+            <div class="log-container" id="logContainer"></div>
+        </div>
+
+        <div class="security-report" id="securityReport" style="display: none;">
+            <div class="report-title">🔒 安全报告</div>
+            <pre id="reportContent"></pre>
+        </div>
+    </div>
+
+    <script>
+        // 测试状态管理
+        const testState = {
+            hasControl: false,
+            controlMode: 'auto',
+            isEmergencyStopped: false,
+            isDeviceConnected: true,
+            selectedDeviceId: 'TEST_001',
+            activeKeys: {}
+        };
+
+        // DOM元素引用
+        const elements = {
+            controlBtn: document.getElementById('controlBtn'),
+            modeBtn: document.getElementById('modeBtn'),
+            controlStatus: document.getElementById('controlStatus'),
+            modeStatus: document.getElementById('modeStatus'),
+            deviceStatus: document.getElementById('deviceStatus'),
+            controlIndicator: document.getElementById('controlIndicator'),
+            modeIndicator: document.getElementById('modeIndicator'),
+            deviceIndicator: document.getElementById('deviceIndicator'),
+            logContainer: document.getElementById('logContainer'),
+            securityReport: document.getElementById('securityReport'),
+            reportContent: document.getElementById('reportContent')
+        };
+
+        // 日志级别颜色映射
+        const logColors = {
+            'INFO': 'log-info',
+            'WARN': 'log-warn', 
+            'ERROR': 'log-error',
+            'SUCCESS': 'log-success'
+        };
+
+        // 记录日志
+        function log(level, message, data = null) {
+            const timestamp = new Date().toLocaleTimeString();
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${logColors[level] || 'log-info'}`;
+            
+            let logText = `[${timestamp}] ${level}: ${message}`;
+            if (data) {
+                logText += `\n${JSON.stringify(data, null, 2)}`;
+            }
+            
+            entry.textContent = logText;
+            elements.logContainer.appendChild(entry);
+            elements.logContainer.scrollTop = elements.logContainer.scrollHeight;
+            
+            // 同时输出到控制台
+            console.log(`[${level}]`, message, data || '');
+        }
+
+        // 更新UI状态
+        function updateUI() {
+            // 控制权按钮和状态
+            elements.controlBtn.textContent = testState.hasControl ? '控制权（点击释放）' : '控制权（点击获取）';
+            elements.controlBtn.className = testState.hasControl ? 'control-btn active' : 'control-btn';
+            elements.controlStatus.textContent = testState.hasControl ? '已获取' : '未获取';
+            elements.controlIndicator.className = testState.hasControl ? 'status-indicator status-ok' : 'status-indicator status-error';
+            
+            // 控制模式按钮和状态
+            elements.modeBtn.textContent = testState.controlMode === 'manual' ? '手动操控' : '自动作业';
+            elements.modeBtn.className = testState.controlMode === 'manual' ? 'control-btn active' : 'control-btn';
+            elements.modeStatus.textContent = testState.controlMode === 'manual' ? '手动操控' : '自动作业';
+            elements.modeIndicator.className = testState.controlMode === 'manual' ? 'status-indicator status-ok' : 'status-indicator status-error';
+            
+            // 设备状态
+            elements.deviceStatus.textContent = testState.isDeviceConnected ? '已连接' : '未连接';
+            elements.deviceIndicator.className = testState.isDeviceConnected ? 'status-indicator status-ok' : 'status-indicator status-error';
+        }
+
+        // 切换控制权
+        function toggleControl() {
+            if (!testState.hasControl) {
+                if (confirm('确认获取测试控制权？')) {
+                    testState.hasControl = true;
+                    log('SUCCESS', '✅ 成功获取控制权');
+                }
+            } else {
+                if (confirm('确认释放测试控制权？')) {
+                    testState.hasControl = false;
+                    log('INFO', '📤 已释放控制权');
+                }
+            }
+            updateUI();
+        }
+
+        // 切换控制模式
+        function toggleMode() {
+            testState.controlMode = testState.controlMode === 'auto' ? 'manual' : 'auto';
+            const modeText = testState.controlMode === 'manual' ? '手动操控' : '自动作业';
+            log('INFO', `🔄 切换到${modeText}模式`);
+            updateUI();
+        }
+
+        // 触发急停
+        function triggerEmergency() {
+            if (!testState.isEmergencyStopped) {
+                if (confirm('确认激活急停测试？')) {
+                    testState.isEmergencyStopped = true;
+                    log('WARN', '🚨 急停已激活');
+                }
+            } else {
+                if (confirm('确认释放急停测试？')) {
+                    testState.isEmergencyStopped = false;
+                    log('INFO', '✅ 急停已释放');
+                }
+            }
+            updateUI();
+        }
+
+        // 清空日志
+        function clearLogs() {
+            elements.logContainer.innerHTML = '';
+            log('INFO', '🗑️ 日志已清空');
+        }
+
+        // 生成安全报告
+        function generateReport() {
+            const report = `
+=== 键盘控制安全测试报告 ===
+生成时间: ${new Date().toLocaleString()}
+
+测试状态:
+- 控制权: ${testState.hasControl ? '已获取' : '未获取'}
+- 控制模式: ${testState.controlMode}
+- 设备连接: ${testState.isDeviceConnected ? '已连接' : '未连接'}
+- 急停状态: ${testState.isEmergencyStopped ? '已激活' : '未激活'}
+
+按键统计:
+- 活跃按键: ${Object.keys(testState.activeKeys).length}
+- 按键详情: ${JSON.stringify(testState.activeKeys)}
+
+安全验证规则:
+1. ✅ 必须拥有控制权
+2. ✅ 必须处于手动模式  
+3. ✅ 设备必须已连接
+4. ✅ 不能处于急停状态
+5. ✅ 只允许特定控制键(WASD/方向键)
+
+测试建议:
+- 在不同状态下测试按键响应
+- 验证权限不足时的拒绝机制
+- 检查日志记录的完整性
+================================
+            `;
+            
+            elements.reportContent.textContent = report;
+            elements.securityReport.style.display = 'block';
+            
+            log('SUCCESS', '📊 安全报告已生成');
+        }
+
+        // 处理键盘按下事件
+        function handleKeyDown(event) {
+            const keyCode = event.code;
+            const allowedKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+            
+            // 记录按键事件
+            log('INFO', `⌨️ 键盘按下: ${keyCode}`, {
+                key: event.key,
+                ctrlKey: event.ctrlKey,
+                shiftKey: event.shiftKey,
+                altKey: event.altKey
+            });
+            
+            // 检查是否是允许的控制键
+            if (!allowedKeys.includes(keyCode)) {
+                return; // 允许其他键正常使用
+            }
+            
+            // 更新按键显示
+            const keyElement = document.getElementById(`key-${event.key}`);
+            if (keyElement) {
+                keyElement.classList.add('active');
+            }
+            
+            // 安全验证检查
+            const validationErrors = [];
+            
+            if (!testState.hasControl) {
+                validationErrors.push('未获取控制权');
+            }
+            
+            if (testState.controlMode !== 'manual') {
+                validationErrors.push('未处于手动模式');
+            }
+            
+            if (!testState.isDeviceConnected) {
+                validationErrors.push('设备未连接');
+            }
+            
+            if (testState.isEmergencyStopped) {
+                validationErrors.push('设备处于急停状态');
+            }
+            
+            // 如果有验证错误，拒绝操作
+            if (validationErrors.length > 0) {
+                log('ERROR', `❌ 键盘操作被拒绝: ${validationErrors.join(', ')}`);
+                event.preventDefault();
+                return;
+            }
+            
+            // 记录授权的操作
+            testState.activeKeys[keyCode] = true;
+            log('SUCCESS', `✅ 授权键盘操作: ${keyCode}`);
+            event.preventDefault();
+        }
+
+        // 处理键盘释放事件
+        function handleKeyUp(event) {
+            const keyCode = event.code;
+            
+            log('INFO', `⌨️ 键盘释放: ${keyCode}`);
+            
+            // 更新按键显示
+            const keyElement = document.getElementById(`key-${event.key}`);
+            if (keyElement) {
+                keyElement.classList.remove('active');
+            }
+            
+            // 清除按键状态
+            delete testState.activeKeys[keyCode];
+            
+            // 允许控制键的默认行为被阻止
+            const controlKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'];
+            if (controlKeys.includes(keyCode)) {
+                event.preventDefault();
+            }
+        }
+
+        // 初始化
+        function init() {
+            // 添加事件监听器
+            window.addEventListener('keydown', handleKeyDown);
+            window.addEventListener('keyup', handleKeyUp);
+            
+            // 初始UI更新
+            updateUI();
+            log('INFO', '🚀 键盘控制安全测试平台已启动');
+            log('INFO', '💡 请先获取控制权并切换到手动模式再进行测试');
+        }
+
+        // 页面加载完成后初始化
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
