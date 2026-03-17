@@ -142,15 +142,15 @@ function convertAlarmBitsToAlerts(backendState) {
     }
   }
   
-  // 处理alarm_info2 (高16位报警信息)
-  if (backendState.alarm_info2 !== undefined && backendState.alarm_info2 !== 0) {
-    for (let i = 0; i < 16; i++) {
+  // 处理 alarm_info2 (高 16 位报警信息)
+  if(backendState.alarm_info2 !== undefined && backendState.alarm_info2 !== 0) {
+    for(let i= 0; i < 16; i++) {
       if ((backendState.alarm_info2 >> i) & 1) {
         alarms.push({
           id: i + 17,
           name: `报警${i + 17}`,
           value: `报警${i + 17}触发`,
-          severity: 'error'
+          severity: 'warning'
         });
       }
     }
@@ -167,9 +167,9 @@ function convertAlarmBitsToAlerts(backendState) {
   }
   
   // 检查是否有其他报警相关字段
-  if (backendState.plc_exception_status !== undefined && backendState.plc_exception_status !== 0) {
+  if (backendState.plc_driving_err === 1) {
     alarms.push({
-      id: 'plc_exception',
+      id: 'plc_driving_err',
       name: 'PLC异常',
       value: 'PLC异常状态',
       severity: 'error'
@@ -310,8 +310,7 @@ export default {
           { id: 1, name: '运输车1号', position: { longitude: 87.612, latitude: 44.601, height: 0 }, hasAlarm: true, hasWarning: false },  // 设备1有错误级别报警
           { id: 2, name: '运输车2号', position: { longitude: 87.614, latitude: 44.602, height: 0 }, hasAlarm: false, hasWarning: true }, // 设备2有警告级别报警
           { id: 3, name: '挖掘机1号', position: { longitude: 87.616, latitude: 44.603, height: 0 }, hasAlarm: false, hasWarning: true }, // 挖掘机有警告
-          { id: 4, name: '推土机1号', position: { longitude: 87.617, latitude: 44.604, height: 0 }, hasAlarm: false, hasWarning: false }, // 推土机正常
-          { id: 5, name: '装载机1号', position: { longitude: 87.618, latitude: 44.605, height: 0 }, hasAlarm: true, hasWarning: false }  // 装载机有错误
+          { id: 4, name: '推土机1号', position: { longitude: 87.617, latitude: 44.604, height: 0 }, hasAlarm: false, hasWarning: false } // 推土机正常
         ],
         // 后端状态信息
         currentBackendState: {},
@@ -665,15 +664,16 @@ export default {
         // 保存当前设备ID到localStorage，确保刷新后能恢复
         localStorage.setItem('selectedDeviceId', this.selectedDeviceId);
         
-        // 在连接WebSocket之前，先验证API接口是否正常并尝试连接设备
+        // 在连接 WebSocket 之前，先验证 API 接口是否正常并尝试连接设备
         try {
-          // 尝试连接到设备
-          const connectResult = await RemoteCtrlApiClient.connectDevice(String(this.selectedDeviceId));
+          // 尝试连接到设备 - 使用设备名称格式
+          const standardDeviceId = this.convertToDeviceNameFormat(String(this.selectedDeviceId));
+          const connectResult = await RemoteCtrlApiClient.connectDevice(standardDeviceId);
           if (connectResult && connectResult.status === "success") {
             console.log('设备连接成功');
             this.isDeviceConnected = true;
           } else {
-            console.warn('设备连接失败：', connectResult);
+            console.warn('设备连接失败:', connectResult);
             this.isDeviceConnected = false;
           }
         } catch (connectError) {
@@ -681,9 +681,10 @@ export default {
           this.isDeviceConnected = false;
         }
         
-        // 通知后端连接选中的设备，管理ZMQ连接
+        // 通知后端连接选中的设备，管理 ZMQ 连接
         try {
-          const selectResult = await RemoteCtrlApiClient.selectDevice(String(this.selectedDeviceId));
+          const standardDeviceId = this.convertToDeviceNameFormat(String(this.selectedDeviceId));
+          const selectResult = await RemoteCtrlApiClient.selectDevice(standardDeviceId);
           console.log('设备选择成功:', selectResult);
         } catch (selectError) {
           console.error('设备选择失败:', selectError);
@@ -734,6 +735,9 @@ export default {
 
       // 开始监控当前设备
       this.startDeviceMonitoring();
+          
+      // 添加WebSocket状态变更日志记录
+      this.initWebSocketLogging();
       
       // 确保在组件挂载后，当前设备ID被正确设置到设备控制逻辑中
       this.$nextTick(() => {
@@ -797,6 +801,10 @@ export default {
       if (this.deviceDataRefreshInterval) {
         clearInterval(this.deviceDataRefreshInterval);
         this.deviceDataRefreshInterval = null;
+      }
+      if (this.websocketStatsInterval) {
+        clearInterval(this.websocketStatsInterval);
+        this.websocketStatsInterval = null;
       }
       
       // 清理防抖定时器
@@ -915,21 +923,20 @@ export default {
 
 
     
-    // 将设备ID转换为标准格式（数字转为设备名）
+    // 将设备ID 转换为标准格式（数字转为设备名）
     convertToDeviceNameFormat(deviceId) {
       const deviceIdStr = String(deviceId);
-      
-      // 数字ID到设备名的映射
+          
+      // 数字 ID 到设备名的映射
       const deviceIdMap = {
         '1': 'truck1',
         '2': 'truck2',
-        '3': 'truck3',
-        '4': 'truck4',
-        '5': 'truck5',
-        '6': 'hoist1'
+        '3': 'excavator1',
+        '4': 'bulldozer1',
+        '5': 'loader1'
       };
-      
-      // 如果是数字ID，转换为设备名；否则保持原样
+          
+      // 如果是数字 ID，转换为设备名；否则保持原样
       return deviceIdMap[deviceIdStr] || deviceIdStr;
     },
     
@@ -1373,22 +1380,74 @@ export default {
       }
     },
     async switchControlMode(mode) {
-      console.log('switchControlMode called, mode:', mode, 'controlMode:', this.controlMode, 'hasControl:', this.hasControl);
       if (this.controlMode === mode) return;
-      
+          
       // 如果切换到手动模式，需要检查是否已获得控制权
-      // 使用isControlActive而不是hasControl，确保与按钮高亮状态一致
-      const hasControlPermission = this.currentDeviceStatus?.ctrl_permission === 'PAD';
+      // 使用 isControlActive 而不是 hasControl，确保与按钮高亮状态一致
+      const hasControlPermission = this.currentDeviceStatus?.ctrl_permission === 'RMT';
       if (mode === 'manual' && !hasControlPermission) {
         this.operationHint = '请先获取设备控制权，再切换到手动操控模式';
         return;
       }
-
-      // 前端模式切换，无需连接设备或调用后端API
-      console.log('_frontend_ Switching control mode to:', mode);
+    
+      // 前端模式切换，无需连接设备或调用后端 API
       this.controlMode = mode;
-      this.operationHint = `控制方式已切换为：${mode === 'auto' ? '自动作业' : '手动操控'}`;
-      console.log('_frontend_ Control mode switched successfully to:', mode);
+          
+      // 🎮 手柄控制集成：根据控制模式启用/禁用手柄
+      if (mode === 'manual') {
+        // 切换到手动模式时启用手柄
+        this.enableJoystickControl();
+        this.operationHint = `控制方式已切换为：手动操控（手柄已启用）`;
+      } else {
+        // 切换到自动作业模式时禁用手柄
+        this.disableJoystickControl();
+        this.operationHint = `控制方式已切换为：自动作业（手柄已禁用）`;
+      }
+    },
+        
+    // 🎮 启用手柄控制
+    async enableJoystickControl() {
+      try {
+        // 调用后端 API 启用手柄
+        const response = await fetch(`${appConfig.webrtc.url}/api/control/joystick/enable`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            port: 'COM4',
+            baudrate: 115200
+          })
+        });
+            
+        if (!response.ok) {
+          console.warn('🎮 手柄启用失败:', response.status);
+        }
+      } catch (error) {
+        console.error('🎮 启用手柄异常:', error);
+      }
+    },
+        
+    // 🎮 禁用手柄控制
+    async disableJoystickControl() {
+      try {
+        // 调用后端 API 禁用手柄
+        const response = await fetch(`${appConfig.webrtc.url}/api/control/joystick/disable`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            deviceName: 'any'
+          })
+        });
+            
+        if (!response.ok) {
+          console.warn('🎮 手柄禁用失败:', response.status);
+        }
+      } catch (error) {
+        console.error('🎮 禁用手柄异常:', error);
+      }
     },
 
     async toggleControl() {
@@ -1427,21 +1486,21 @@ export default {
               controlMode: this.controlMode,
               timestamp: Date.now()
             };
-            
-            // 使用业务逻辑处理获取控制权
-            console.log('🔵 开始调用deviceControlLogic.toggleControl获取控制权');
+                    
+            // 使用业务逻辑处理获取控制权 - 现在使用远摇模式
+            console.log('🔵 开始调用 deviceControlLogic.toggleControl 获取远摇控制权');
             await this.deviceControlLogic.toggleControl(this.selectedDeviceId, true);
-            console.log('🟢 获取控制权API调用完成');
-            
+            console.log('🟢 获取远摇控制权 API 调用完成');
+                    
             // 验证状态变化
             if (this.hasControl === preOperationState.hasControl) {
               console.warn('⚠️ 控制权状态未发生变化，可能存在同步问题');
             }
-            
+                    
             // 更新控制权状态
             this.hasControl = true;
-            this.operationHint = '已获取车辆远程控制权，可以开始操作';
-            console.log('🟢 Control acquired successfully');
+            this.operationHint = '已获取车辆远摇控制权，可以开始操作';
+            console.log('🟢 远摇控制权获取成功');
           }
         } else {
           if (confirm('确认释放车辆远程控制权？')) {
@@ -1452,29 +1511,29 @@ export default {
               controlMode: this.controlMode,
               timestamp: Date.now()
             };
-            
-            console.log('🔵 开始调用deviceControlLogic.toggleControl释放控制权');
-            // 使用业务逻辑处理释放控制权
+                    
+            console.log('🔵 开始调用 deviceControlLogic.toggleControl 释放远摇控制权');
+            // 使用业务逻辑处理释放控制权 - 禁用远摇
             await this.deviceControlLogic.toggleControl(this.selectedDeviceId, false);
-            console.log('🟢 控制权释放API调用完成');
-            
+            console.log('🟢 远摇控制权释放 API 调用完成');
+                    
             // 验证状态变化
             if (this.hasControl === preOperationState.hasControl) {
               console.warn('⚠️ 控制权状态未发生变化，可能存在同步问题');
             }
-            
+                    
             // 更新控制权状态
             this.hasControl = false;
-            
+                    
             // 如果当前是手动模式，前端切换回自动模式
             if (this.controlMode === 'manual') {
               console.log('_frontend_ 自动切换到自动作业模式');
               this.controlMode = 'auto';
-              this.operationHint = '已释放车辆远程控制权并切换到自动作业模式，车辆恢复自动模式';
+              this.operationHint = '已释放车辆远摇控制权并切换到自动作业模式，车辆恢复自动模式';
             } else {
-              this.operationHint = '已释放车辆远程控制权，车辆恢复自动模式';
+              this.operationHint = '已释放车辆远摇控制权，车辆恢复自动模式';
             }
-            console.log('🟢 Control released successfully');
+            console.log('🟢 远摇控制权释放成功');
           }
         }
       } catch (error) {
@@ -2477,6 +2536,92 @@ export default {
       });
     },
     
+    // 初始化WebSocket日志记录
+    initWebSocketLogging() {
+      console.log('[IndexPage] 初始化WebSocket状态变更日志记录');
+      
+      // 监听WebSocket连接状态变化
+      websocketService.on('connected', (data) => {
+        console.info('[WebSocket连接] 连接已建立', {
+          deviceId: data.deviceId,
+          connectionType: data.type,
+          timestamp: new Date().toISOString()
+        });
+      });
+      
+      websocketService.on('disconnected', (data) => {
+        console.warn('[WebSocket连接] 连接已断开', {
+          deviceId: data.deviceId,
+          connectionType: data.type,
+          event: data.event,
+          timestamp: new Date().toISOString()
+        });
+      });
+      
+      websocketService.on('reconnecting', (data) => {
+        console.warn('[WebSocket连接] 正在重连', {
+          deviceId: data.deviceId,
+          connectionType: data.type,
+          timestamp: new Date().toISOString()
+        });
+      });
+      
+      websocketService.on('max_reconnect_attempts', (data) => {
+        console.error('[WebSocket连接] 达到最大重连次数', {
+          deviceId: data.deviceId,
+          connectionType: data.type,
+          timestamp: new Date().toISOString()
+        });
+      });
+      
+      websocketService.on('error', (error) => {
+        console.error('[WebSocket错误]', {
+          errorType: error.type,
+          message: error.message,
+          deviceId: error.deviceId,
+          source: error.source,
+          timestamp: new Date().toISOString()
+        });
+      });
+      
+      // 监听设备状态更新
+      deviceDataManager.on('device_state_update', (data) => {
+        console.debug('[设备状态更新] 收到状态消息', {
+          device: data.device,
+          hasData: !!data.data,
+          dataKeys: data.data ? Object.keys(data.data) : [],
+          timestamp: data.timestamp,
+          formattedTime: new Date(data.timestamp).toLocaleTimeString()
+        });
+      });
+      
+      // 监听设备图像更新
+      deviceDataManager.on('device_image_update', (data) => {
+        console.debug('[设备图像更新] 收到图像消息', {
+          device: data.device,
+          hasImage: !!data.image,
+          imageSize: data.image ? data.image.length : 0,
+          timestamp: data.timestamp,
+          formattedTime: new Date(data.timestamp).toLocaleTimeString()
+        });
+      });
+      
+      // 定期输出WebSocket统计信息
+      this.websocketStatsInterval = setInterval(() => {
+        const stats = websocketService.getConnectionStats();
+        console.info('[WebSocket统计]', {
+          connections: stats.connections,
+          messages: stats.messages,
+          currentStatus: stats.currentStatus,
+          currentDeviceId: stats.currentDeviceId,
+          subscriptions: stats.subscriptions,
+          timestamp: new Date().toISOString()
+        });
+      }, 30000); // 每30秒输出一次统计信息
+      
+      console.log('[IndexPage] WebSocket日志记录初始化完成');
+    },
+    
     // 刷新当前设备的视频流
     async refreshDeviceStreams() {
       try {
@@ -2512,7 +2657,7 @@ export default {
           console.log('🔧 设备状态检查:', {
             ctrl_permission: this.deviceStatus.ctrl_permission,
             plc_conn_err: this.deviceStatus.plc_conn_err,
-            plc_exception_status: this.deviceStatus.plc_exception_status,
+            plc_driving_err: this.deviceStatus.plc_driving_err,
             vehicle_vel_left: this.deviceStatus.vehicle_vel_left,
             vehicle_vel_right: this.deviceStatus.vehicle_vel_right
           });
@@ -2525,7 +2670,7 @@ export default {
           }
           
           // 检查PLC异常状态
-          if (this.deviceStatus.plc_exception_status !== 0) {
+          if (this.deviceStatus.plc_driving_err !== 0) {
             console.warn('❌ PLC异常状态，拒绝发送控制指令');
             this.operationHint = 'PLC异常，无法控制设备';
             return;
@@ -2534,7 +2679,7 @@ export default {
         
         // 最严格的安全检查 - 必须同时拥有控制权和处于手动模式
         // 使用currentDeviceStatus检查控制权限，确保与按钮高亮状态一致
-        const hasControlPermission = this.currentDeviceStatus?.ctrl_permission === 'PAD';
+        const hasControlPermission = this.currentDeviceStatus?.ctrl_permission === 'RMT';
         if (!hasControlPermission) {
           console.warn('❌ 未获取控制权，拒绝发送方向盘指令');
           this.operationHint = '请先获取控制权';
@@ -2568,8 +2713,24 @@ export default {
         }
         
         // 检查是否是停止指令（x=50, y=50表示中心位置）
-        const isStopCommand = steeringData.x === 50 && steeringData.y === 50;
-        
+        // const isStopCommand = steeringData.x === 50 && steeringData.y === 50;
+        // 检查是否是停止指令（normalizedX=0, normalizedY=0 表示中心位置，即 0 速）
+        const isStopCommand = steeringData.normalizedX === 0 && steeringData.normalizedY === 0;
+        console.log('🛑 停止指令检查:', {
+          normalizedX: steeringData.normalizedX,
+          normalizedY: steeringData.normalizedY,
+          isStopCommand: isStopCommand,
+          explicitStopFlag: steeringData.isStopCommand
+        });
+
+        // 如果是明确的停止命令（按钮松开），调用 stop API
+        if (steeringData.isStopCommand) {
+          console.log('🛑 调用停止 API');
+          await RemoteCtrlApiClient.vehicleStop(String(this.selectedDeviceId), {});
+          this.operationHint = '车辆已停止';
+          return; // 直接返回，不再执行后续的 move 逻辑
+        }
+
         // 如果不是停止指令，添加额外的防护检查
         if (!isStopCommand) {
           // 检查是否有正在进行的控制操作
@@ -2594,15 +2755,17 @@ export default {
         const yValue = Math.round((steeringData.normalizedY + 1) * 2047.5); // (-1,1) -> (0,4095)
         
         // 更新当前方向信息，用于视频流质量控制
+        // 注意：Y 轴需要反转，因为 ControlSection 中为了适配车辆控制已经反转了一次
+        // 现在需要确保视频视角切换逻辑与 UI 按钮方向一致：上=前进=前视，下=后退=后视
         this.currentDirection = {
           x: steeringData.normalizedX,
-          y: steeringData.normalizedY
+          y: -steeringData.normalizedY  // 反转 Y 轴以匹配 UI 方向
         };
         
         // 【重要修改】始终使用vehicleMove接口，而不是根据摇杆状态决定
         // 计算左轮和右轮速度 - 增加速度范围以确保设备有明显反应
         const baseSpeed = 0; // 基础速度
-        const speedRange = 550; // 使用更大的速度范围，与后端JS驱动参数一致
+        const speedRange = 3450; // 使用更大的速度范围，与后端JS驱动参数一致
         
         // 计算左轮和右轮速度
         let leftSpeed = baseSpeed + (steeringData.normalizedY * speedRange);
@@ -2614,17 +2777,29 @@ export default {
         rightSpeed -= turnFactor;
         
         // 确保速度在合理范围内，使用与后端一致的最大速度
-        const maxSpeed = 550;
+        const maxSpeed = 3450;
         leftSpeed = Math.max(-maxSpeed, Math.min(maxSpeed, leftSpeed));
         rightSpeed = Math.max(-maxSpeed, Math.min(maxSpeed, rightSpeed));
         
+        // 根据 normalizedY 值确定方向
+        let direction = 'forward';
+        if (steeringData.normalizedY < -0.1) {
+          direction = 'backward';
+        } else if (steeringData.normalizedY < 0.1 && steeringData.normalizedY > -0.1) {
+          // Y 接近 0，可能是横向移动
+          if (steeringData.normalizedX > 0.1) {
+            direction = 'right';
+          } else if (steeringData.normalizedX < -0.1) {
+            direction = 'left';
+          }
+        }
+                
+        // 使用标准参数命名，与后端 MoveRequest 模型保持一致
         const params = {
-          intVal1: Math.round(leftSpeed), // 左轮速度
-          intVal2: Math.round(rightSpeed), // 右轮速度
-          intVal3: 1, // 启用标志
-          intVal4: 1,  // 根据设备日志添加intVal4字段
-          direction: null,  // 根据设备日志添加direction字段
-          speed: null       // 根据设备日志添加speed字段
+          left_speed: Math.round(leftSpeed),     // 左轮速度（标准命名）
+          right_speed: Math.round(rightSpeed),   // 右轮速度（标准命名）
+          speed: Math.max(Math.abs(leftSpeed), Math.abs(rightSpeed)),  // 综合速度
+          direction: direction  // 方向：forward, backward, left, right 等
         };
         
         console.log('准备发送车辆移动命令:', params); // 添加调试日志

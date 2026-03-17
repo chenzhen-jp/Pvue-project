@@ -2,7 +2,7 @@ import { WebRtcStreamer } from '@/utils/WebRtcStreamer';
 
 class WebRTCService {
   constructor() {
-    this.serviceUrl = window.webrtcConfig?.url || 'http://192.168.10.64:9000';  // 更新为服务器IP地址
+    this.serviceUrl = window.webrtcConfig?.url || 'http://192.168.10.72:9000';  // 更新为服务器IP地址
     this.isServiceAvailable = false;
     this.checkInterval = null;
   }

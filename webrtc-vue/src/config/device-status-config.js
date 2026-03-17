@@ -9,7 +9,7 @@ export const FIXED_DEVICE_STATUS_FIELDS = [
   // 第二行：4个字段
   { id: 'left_steering', name: '左轮转向', value: '直行', type: 'steering', color: '#151b2d' },
   { id: 'right_steering', name: '右轮转向', value: '直行', type: 'steering', color: '#151b2d' },
-  { id: 'plc_status', name: 'PLC状态', value: '正常', type: 'plc', color: '#151b2d' },
+  { id: 'system_status', name: '系统状态', value: '正常', type: 'system', color: '#151b2d' },
   { id: 'control_mode', name: '控制模式', value: '自动', type: 'control', color: '#151b2d' },
   
   // 第三行：1个字段

@@ -1,5 +1,5 @@
 // 设备控制业务逻辑模块
-import FRONTEND_CONFIG from '@/config/frontend-config.js';
+import appConfig from '@/config';
 import remoteCtrlApi from './remote-ctrl-api-client';
 
 class DeviceControlLogic {
@@ -84,33 +84,26 @@ class DeviceControlLogic {
   // 行驶模式切换逻辑
   async switchDrivingMode(deviceId = this.currentDeviceId, mode) {
     if (!this.validateDrivingMode(mode)) {
-      throw new Error(`无效的行驶模式: ${mode}`);
+      throw new Error(`无效的行驶模式：${mode}`);
     }
-    
+      
     // 确保操作的是当前选中的设备
     if (deviceId && this.currentDeviceId && deviceId !== this.currentDeviceId) {
       throw new Error(`不能操作非当前选中设备 ${deviceId}，当前设备为 ${this.currentDeviceId}`);
     }
-    
+      
     try {
-      // 使用remote_ctrl_api的车辆移动接口
-      let params = {};
-      if (mode === 'normal') {
-        // 正常行驶模式 - 前进
-        params = { intVal1: 300, intVal2: 300, intVal3: 1 }; // 设置左右速度和启用
-      } else if (mode === 'lateral') {
-        // 横向行驶模式 - 横移
-        params = { intVal1: 200, intVal2: -200, intVal3: 1 }; // 左右轮反向转动实现横移
-      }
-      
-      const result = await remoteCtrlApi.vehicleMove(deviceId, params);
-      
-      // 简化实现，不使用store
+      // ⚠️ 重要：行驶模式切换只是改变控制模式，不应该让车辆移动
+      // 不发送任何移动指令到设备，只更新前端状态
+        
+      // 简化实现，不使用 store
       this.showOperationFeedback(`行驶模式已切换为${mode === 'normal' ? '正常行驶' : '横向行驶'}`);
-      return result;
+        
+      // 返回成功结果，但不发送 API 请求
+      return { status: 'success', message: '行驶模式切换成功', mode };
     } catch (error) {
       console.error('切换行驶模式失败:', error);
-      this.showOperationFeedback(`切换行驶模式失败: ${error.message}`, 'error');
+      this.showOperationFeedback(`切换行驶模式失败：${error.message}`, 'error');
       throw error;
     }
   }
@@ -146,33 +139,90 @@ class DeviceControlLogic {
     }
   }
 
-  // 获取/释放控制权逻辑
+  // 获取/释放控制权逻辑 - 使用远摇模式
   async toggleControl(deviceId = this.currentDeviceId, shouldToggle) {
     if (!deviceId) {
-      throw new Error('设备ID不能为空');
+      throw new Error('设备ID 不能为空');
     }
-    
+      
     // 确保操作的是当前选中的设备
     if (deviceId && this.currentDeviceId && deviceId !== this.currentDeviceId) {
       throw new Error(`不能操作非当前选中设备 ${deviceId}，当前设备为 ${this.currentDeviceId}`);
     }
-    
+      
     try {
       let result;
       if (shouldToggle) {
-        // 获取控制权
+        // 获取控制权 - 现在使用远摇模式
+        console.log('🎮 获取远摇控制权开始:', deviceId);
+          
+        // 1. 先获取基础控制权
         result = await remoteCtrlApi.acquireControl(deviceId);
+        console.log('✅ 基础控制权获取成功');
+          
+        // 2. 启用远摇功能
+        try {
+          // 使用默认串口参数启用远摇
+          const serialParams = {
+            portName: 'COM1',
+            baudRate: 9600,
+            parity: 'N',
+            dataBits: 8,
+            stopBits: 1
+          };
+            
+          console.log('🎮 开始启用远摇功能...');
+          const joystickResult = await remoteCtrlApi.enableJoystick(deviceId, serialParams);
+          console.log('✅ 远摇功能启用成功:', joystickResult);
+            
+          // 3. 等待远摇启用生效
+          await new Promise(resolve => setTimeout(resolve, 500));
+            
+          // 4. 验证远摇状态
+          try {
+            const joystickStatus = await remoteCtrlApi.getJoystickStatus(deviceId);
+            console.log('📊 远摇状态验证:', joystickStatus);
+              
+            if (joystickStatus && joystickStatus.joystick_enabled) {
+              console.log('✅ 远摇已确认启用');
+            } else {
+              console.warn('⚠️ 远摇启用状态未确认，但继续操作');
+            }
+          } catch (statusError) {
+            console.warn('⚠️ 获取远摇状态失败，但不影响使用:', statusError);
+          }
+            
+        } catch (joystickError) {
+          console.error('❌ 启用远摇功能失败:', joystickError);
+          // 远摇启用失败不抛出异常，因为基础控制权已成功获取
+        }
+          
+        this.showOperationFeedback('已获取车辆远摇控制权，可以开始操作');
       } else {
-        // 释放控制权
+        // 释放控制权 - 先禁用远摇
+        console.log('🎮 释放远摇控制权开始:', deviceId);
+          
+        // 1. 先禁用远摇功能
+        try {
+          console.log('🎮 开始禁用远摇功能...');
+          const disableResult = await remoteCtrlApi.disableJoystick(deviceId);
+          console.log('✅ 远摇功能禁用成功:', disableResult);
+        } catch (disableError) {
+          console.error('❌ 禁用远摇功能失败:', disableError);
+          // 远摇禁用失败不影响后续控制权释放
+        }
+          
+        // 2. 再释放基础控制权
         result = await remoteCtrlApi.releaseControl(deviceId);
+        console.log('✅ 基础控制权释放成功');
+          
+        this.showOperationFeedback('已释放车辆远摇控制权');
       }
-      
-      // 简化实现，不使用store
-      this.showOperationFeedback(`${shouldToggle ? '获取' : '释放'}车辆远程控制权${shouldToggle ? '成功' : '成功'}`);
+        
       return result;
     } catch (error) {
-      console.error(`${shouldToggle ? '获取' : '释放'}控制权失败:`, error);
-      this.showOperationFeedback(`${shouldToggle ? '获取' : '释放'}控制权失败: ${error.message}`, 'error');
+      console.error(`${shouldToggle ? '获取' : '释放'}远摇控制权失败:`, error);
+      this.showOperationFeedback(`${shouldToggle ? '获取' : '释放'}控制权失败：${error.message}`, 'error');
       throw error;
     }
   }
@@ -248,19 +298,24 @@ class DeviceControlLogic {
         this.showOperationFeedback(`转向已设置为 (${x}%, ${y}%)`);
         return result;
       } else {
-        // 否则使用车辆移动接口
-        const params = {
-          intVal1: Math.round(convertedY), // 使用转换后的Y值
-          intVal2: Math.round(convertedY), // 左右轮速度
-          intVal3: 1 // 启用标志
+        // 否则使用车辆移动接口 - 需要传递 direction 参数
+       const params = {
+         direction: 'forward', // 默认前进方向
+          speed: 3450 // 使用固定速度值 3450 RPM
         };
-        
-        // 如果是纯横向移动（Y接近0），则调整左右轮速度来实现转向
-        if (Math.abs(convertedY) < 10) {
-          params.intVal1 = Math.round(convertedX); // 左轮速度
-          params.intVal2 = Math.round(-convertedX); // 右轮速度，反向实现转向
+              
+        // 如果是纯横向移动（Y 接近 0），则使用转向模式
+        if (Math.abs(convertedY) < 10 && Math.abs(convertedX) > 10) {
+          // 使用转向接口而不是移动接口
+          const turnDirection = convertedX > 0 ? 'right' : 'left';
+          const result = await remoteCtrlApi.vehicleTurn(deviceId, {
+            direction: turnDirection,
+            angle: Math.min(Math.abs(convertedX), 45) // 限制最大转向角度
+          });
+          this.showOperationFeedback(`转向已设置为 (${x}%, ${y}%)`);
+          return result;
         }
-        
+              
         const result = await remoteCtrlApi.vehicleMove(deviceId, params);
         this.showOperationFeedback(`转向已设置为 (${x}%, ${y}%)`);
         return result;

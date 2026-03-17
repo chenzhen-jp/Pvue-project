@@ -1,15 +1,18 @@
 // Remote Control API 客户端适配器
-import FRONTEND_CONFIG from '@/config/frontend-config.js';
+import appConfig from '@/config';
 
 class RemoteCtrlApiClient {
   constructor() {
-    // 使用remote_ctrl_api的端口（根据错误信息显示是8000）
-    this.baseUrl = process.env.VUE_APP_REMOTE_CTRL_API_URL || 'http://192.168.10.64:8000/api';
+    // 使用 remote_ctrl_api 的端口（根据错误信息显示是 8000）
+    // 注意：baseUrl 应该包含 /api 前缀，因为后端路由都是 /api/*
+    this.baseUrl = process.env.VUE_APP_REMOTE_CTRL_API_URL || 'http://192.168.17.202:8000/api';
   }
-
+  
   // 通用请求方法
   async request(endpoint, options = {}) {
-    const url = `${this.baseUrl}${endpoint}`;
+    // 规范化 endpoint 处理，确保路径正确拼接
+    const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : '/' + endpoint;
+    const url = `${this.baseUrl}${normalizedEndpoint}`;
     console.log('API请求开始:', url); // 添加请求开始的日志
     const defaultOptions = {
       headers: {
@@ -74,24 +77,28 @@ class RemoteCtrlApiClient {
     return this.request(`/device/state/${deviceId}`);
   }
 
-  // 控制车辆移动
+  // 控制车辆移动 - 匹配测试脚本的参数格式
   async vehicleMove(deviceName, params) {
-    // 确保设备ID以字符串形式传递，保持与后端的一致性
-    const deviceId = String(deviceName);
-    return this.request('/vehicle/move', {
-      method: 'POST',
-      body: JSON.stringify({
-        deviceName: deviceId,
-        ...params
+    // 确保设备ID 以字符串形式传递，保持与后端的一致性
+   const deviceId = String(deviceName);
+    // 使用正确的 API 路径：/api/control/move
+    // 参数格式：{ direction: "forward", speed: 500 }
+   return this.request('/control/move', {
+     method: 'POST',
+     body: JSON.stringify({
+       deviceName: deviceId,
+        direction: params.direction || params.move_direction || 'forward',
+        speed: params.speed !== undefined ? params.speed: (params.move_speed || 3450)
       })
     });
   }
-
+  
   // 控制车辆转向
   async vehicleTurn(deviceName, params) {
-    // 确保设备ID以字符串形式传递，保持与后端的一致性
+    // 确保设备ID 以字符串形式传递，保持与后端的一致性
     const deviceId = String(deviceName);
-    return this.request('/vehicle/turn', {
+    // 使用正确的 API 路径：/api/control/turn
+    return this.request('/control/turn', {
       method: 'POST',
       body: JSON.stringify({
         deviceName: deviceId,
@@ -99,12 +106,13 @@ class RemoteCtrlApiClient {
       })
     });
   }
-
+  
   // 控制车辆停止
   async vehicleStop(deviceName, params) {
-    // 确保设备ID以字符串形式传递，保持与后端的一致性
+    // 确保设备ID 以字符串形式传递，保持与后端的一致性
     const deviceId = String(deviceName);
-    return this.request('/vehicle/stop', {
+    // 使用正确的 API 路径：/api/control/stop
+    return this.request('/control/stop', {
       method: 'POST',
       body: JSON.stringify({
         deviceName: deviceId,
@@ -112,12 +120,13 @@ class RemoteCtrlApiClient {
       })
     });
   }
-
-  // 控制车辆LED
+  
+  // 控制车辆 LED
   async vehicleLED(deviceName, params) {
-    // 确保设备ID以字符串形式传递，保持与后端的一致性
+    // 确保设备ID 以字符串形式传递，保持与后端的一致性
     const deviceId = String(deviceName);
-    return this.request('/vehicle/led', {
+    // 使用正确的 API 路径：/api/control/led
+    return this.request('/control/led', {
       method: 'POST',
       body: JSON.stringify({
         deviceName: deviceId,
@@ -128,21 +137,23 @@ class RemoteCtrlApiClient {
 
   // 紧急停止
   async emergencyStop(deviceName) {
-    // 确保设备ID以字符串形式传递，保持与后端的一致性
+    // 确保设备ID 以字符串形式传递，保持与后端的一致性
     const deviceId = String(deviceName);
-    return this.request('/emergency/stop', {
+    // 使用正确的 API 路径：/api/control/emergency，通过 action 参数区分操作
+    return this.request('/control/emergency', {
       method: 'POST',
-      body: JSON.stringify({ deviceName: deviceId })
+      body: JSON.stringify({ deviceName: deviceId, action: 'stop' })
     });
   }
-
+  
   // 紧急释放
   async emergencyRelease(deviceName) {
-    // 确保设备ID以字符串形式传递，保持与后端的一致性
+    // 确保设备ID 以字符串形式传递，保持与后端的一致性
     const deviceId = String(deviceName);
-    return this.request('/emergency/release', {
+    // 使用正确的 API 路径：/api/control/emergency，通过 action 参数区分操作
+    return this.request('/control/emergency', {
       method: 'POST',
-      body: JSON.stringify({ deviceName: deviceId })
+      body: JSON.stringify({ deviceName: deviceId, action: 'release' })
     });
   }
 

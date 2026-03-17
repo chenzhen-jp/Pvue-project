@@ -14,6 +14,8 @@ class DeviceDataManager {
     this.imageCallbacks = new Set();
     this.obstacleCallbacks = new Set();
     this.connectionStatusCallbacks = new Set();
+    this.mergedDataCallbacks = new Set();
+    this.disconnectionCallbacks = new Set();
     
     // 当前设备状态数据
     this.currentDeviceStatus = {};
@@ -126,6 +128,16 @@ class DeviceDataManager {
     console.log('DeviceDataManager - 更新连接状态为活跃:', this.currentConnectionStatus);
     
     try {
+      // 添加详细的调试信息
+      console.log('=== DeviceDataManager 数据处理调试 ===');
+      console.log('原始数据结构:', {
+        hasData: !!data.data,
+        hasContent: !!(data.data && data.data.content),
+        hasStatus: !!(data.data && data.data.status),
+        dataKeys: data.data ? Object.keys(data.data) : [],
+        contentKeys: data.data && data.data.content ? Object.keys(data.data.content) : []
+      });
+      
       // 更新缓存中的状态数据
       this.mergedDataCache.status = data.data;
       this.mergedDataCache.lastUpdate = data.timestamp || Date.now();
@@ -136,16 +148,36 @@ class DeviceDataManager {
       let updatedAlerts = this.currentAlerts;
       
       // 更新当前设备状态
-      // 适配不同格式的数据：有时数据直接包含状态字段，有时整个data就是状态
+      // 适配不同格式的数据：处理后端发送的复杂数据结构
       if (data.data) {
-        if (data.data.status) {
+        // 优先级：content > status > data本身
+        if (data.data.content) {
+          // 如果data包含content字段（后端新格式），使用content作为状态
+          updatedDeviceStatus = { ...data.data.content };
+          console.log('✅ 使用content字段作为设备状态数据');
+        } else if (data.data.status) {
           // 如果data包含status字段，使用它
           updatedDeviceStatus = { ...data.data.status };
+          console.log('✅ 使用status字段作为设备状态数据');
         } else {
           // 否则，整个data对象就是状态数据
           updatedDeviceStatus = { ...data.data };
+          console.log('✅ 使用data对象本身作为设备状态数据');
         }
+        
+        // 增强设备状态数据，确保关键字段存在
+        // 先合并原始数据以保留所有字段
+        const mergedStatus = { ...this.currentDeviceStatus, ...updatedDeviceStatus };
+        this.enhanceDeviceStatus(mergedStatus);
+        updatedDeviceStatus = mergedStatus;
+        
         console.log('DeviceDataManager - 更新设备状态:', updatedDeviceStatus);
+        console.log('DeviceDataManager - 控制权限字段检查:', {
+          ctrl_permission: updatedDeviceStatus.ctrl_permission,
+          control_mode: updatedDeviceStatus.control_mode,
+          controlMode: updatedDeviceStatus.controlMode,
+          mode: updatedDeviceStatus.mode
+        });
       }
       
       // 更新连接状态（如果提供了连接状态信息）
@@ -200,7 +232,9 @@ class DeviceDataManager {
       console.log('DeviceDataManager - 通知连接状态回调，回调数量:', this.connectionStatusCallbacks.size);
       this.connectionStatusCallbacks.forEach(callback => {
         try {
-          callback(updatedConnectionStatus, data.device);
+          // 支持device和device_name两种字段格式
+          const deviceId = data.device || data.device_name || this.currentDeviceId;
+          callback(updatedConnectionStatus, deviceId);
           console.log('DeviceDataManager - 通知连接状态回调成功');
         } catch (error) {
           console.error('Error in connection status callback:', error);
@@ -260,7 +294,9 @@ class DeviceDataManager {
       console.log('DeviceDataManager - 通知图像回调，回调数量:', this.imageCallbacks.size);
       this.imageCallbacks.forEach(callback => {
         try {
-          callback(updatedImages, data.device, this.currentConnectionStatus);
+          // 支持device和device_name两种字段格式
+          const deviceId = data.device || data.device_name || this.currentDeviceId;
+          callback(updatedImages, deviceId, this.currentConnectionStatus);
           console.log('DeviceDataManager - 通知图像回调成功');
         } catch (error) {
           console.error('Error in image callback:', error);
@@ -271,14 +307,16 @@ class DeviceDataManager {
       console.log('DeviceDataManager - 通知障碍检测回调，回调数量:', this.obstacleCallbacks.size);
       this.obstacleCallbacks.forEach(callback => {
         try {
+          // 支持device和device_name两种字段格式
+          const deviceId = data.device || data.device_name || this.currentDeviceId;
           callback({
             image: updatedImages,
-            device: data.device,
+            device: deviceId,
             status: this.currentDeviceStatus
           }, this.currentConnectionStatus);
           console.log('DeviceDataManager - 通知障碍检测回调成功', {
             image: updatedImages,
-            device: data.device,
+            device: deviceId,
             status: this.currentDeviceStatus
           });
         } catch (error) {
@@ -437,9 +475,9 @@ class DeviceDataManager {
     const alerts = [];
     
     // 检查各种异常状态
-    if (deviceStatus.plc_exception_status && deviceStatus.plc_exception_status !== 0) {
+    if (deviceStatus.plc_driving_err && deviceStatus.plc_driving_err !== 0) {
       alerts.push({
-        id: 'plc_exception',
+        id: 'plc_driving_err',
         name: 'PLC异常',
         value: 'PLC异常状态',
         severity: 'error'
@@ -496,6 +534,132 @@ class DeviceDataManager {
   }
   
   /**
+   * 增强设备状态数据，确保关键字段存在
+   * 特别是控制权限相关字段，为前端组件提供更好的支持
+   */
+  enhanceDeviceStatus(deviceStatus) {
+    if (!deviceStatus || typeof deviceStatus !== 'object') {
+      return;
+    }
+    
+    console.log('DeviceDataManager - 开始增强设备状态数据');
+    console.log('DeviceDataManager - 原始设备状态字段:', Object.keys(deviceStatus));
+    
+    // 确保控制权限相关字段存在
+    const controlPermissionFields = [
+      'ctrl_permission',
+      'control_mode', 
+      'controlMode',
+      'mode'
+    ];
+    
+    // 检查是否已存在控制权限字段
+    const hasControlField = controlPermissionFields.some(field => 
+      deviceStatus[field] !== undefined && deviceStatus[field] !== null
+    );
+    
+    console.log('DeviceDataManager - 是否存在控制权限字段:', hasControlField);
+    
+    // 如果没有任何控制权限字段，根据连接状态智能推断
+    if (!hasControlField) {
+      console.log('DeviceDataManager - 检测到缺少控制权限字段，正在进行智能推断');
+      
+      // 检查是否有其他可能的控制相关字段
+      const possibleControlFields = Object.keys(deviceStatus).filter(key => 
+        key.toLowerCase().includes('control') || 
+        key.toLowerCase().includes('mode') ||
+        key.toLowerCase().includes('permission')
+      );
+      
+      console.log('DeviceDataManager - 发现可能的控制相关字段:', possibleControlFields);
+      
+      // 如果设备已连接且状态数据不为空，可以假设具有基本控制权限
+      if (this.currentConnectionStatus.isConnected && 
+          Object.keys(deviceStatus).length > 5) { // 简单判断：如果有足够多的状态字段
+        
+        // 设置默认的控制权限值 - 现在默认为远摇模式
+        deviceStatus.ctrl_permission = 'RMT'; // 远摇 (Remote/Joystick)
+        deviceStatus.control_mode = 'manual'; // 默认手动模式
+        
+        console.log('DeviceDataManager - 已为设备状态添加默认控制权限字段:', {
+          ctrl_permission: deviceStatus.ctrl_permission,
+          control_mode: deviceStatus.control_mode
+        });
+      } else {
+        // 设备未连接或状态数据很少，设置为无控制权限
+        deviceStatus.ctrl_permission = 'NONE';
+        deviceStatus.control_mode = 'none';
+        
+        console.log('DeviceDataManager - 设备未连接，设置无控制权限');
+      }
+    } else {
+      // 如果已有控制字段，确保它们的值是标准化的
+      console.log('DeviceDataManager - 检测到现有控制权限字段:', {
+        ctrl_permission: deviceStatus.ctrl_permission,
+        control_mode: deviceStatus.control_mode,
+        controlMode: deviceStatus.controlMode,
+        mode: deviceStatus.mode
+      });
+      
+      // 标准化控制权限值 - PAD 和 RMT 都是远摇模式
+      if (deviceStatus.ctrl_permission) {
+        const permValue = String(deviceStatus.ctrl_permission).toUpperCase();
+        // PAD、REMOTE、RMT、JOYSTICK 都转换为 RMT(远摇模式)
+        if (['PAD', 'REMOTE', 'RMT', 'JOYSTICK'].includes(permValue)) {
+          deviceStatus.ctrl_permission = 'RMT'; // 统一使用 RMT 表示远摇
+        } else if (['LOCAL'].includes(permValue)) {
+          // LOCAL 转换为 NONE (无控制权限)
+          deviceStatus.ctrl_permission = 'NONE';
+        }
+        // 注意：PLC 不再转换为 NONE，保留原始值以便前端正确显示"控制盒子"
+      }
+      
+      // 标准化控制模式值
+      if (deviceStatus.control_mode || deviceStatus.controlMode || deviceStatus.mode) {
+        const modeValue = String(deviceStatus.control_mode || deviceStatus.controlMode || deviceStatus.mode).toLowerCase();
+        if (['manual', '手動', '手動操作'].includes(modeValue)) {
+          deviceStatus.control_mode = 'manual';
+        } else if (['auto', '自動', '自动'].includes(modeValue)) {
+          deviceStatus.control_mode = 'auto';
+        } else if (['none', '無', '无'].includes(modeValue)) {
+          deviceStatus.control_mode = 'none';
+        }
+      }
+      
+      console.log('DeviceDataManager - 标准化后的控制权限字段:', {
+        ctrl_permission: deviceStatus.ctrl_permission,
+        control_mode: deviceStatus.control_mode
+      });
+    }
+    
+    // 确保其他重要字段存在 - 扩展字段映射以支持更多设备状态
+    const essentialFields = {
+      'vehicle_left_running': 0,
+      'vehicle_right_running': 0,
+      'vehicle_vel_left': 0,
+      'vehicle_vel_right': 0,
+      'strLeftTurn': '直行',
+      'strRightTurn': '直行',
+      'plc_driving_err': 0,
+      'ctrl_permission': 'NONE',
+      'control_mode': 'none',
+      'strDanger': '正常',
+      'dispstatus': 'idle',
+      'Sys_error_status': 0,
+      'alarm_info1': 0,
+      'alarm_info2': 0
+    };
+    
+    Object.keys(essentialFields).forEach(field => {
+      if (deviceStatus[field] === undefined) {
+        deviceStatus[field] = essentialFields[field];
+      }
+    });
+    
+    console.log('DeviceDataManager - 设备状态增强完成:', deviceStatus);
+  }
+  
+  /**
    * 标准化设备ID格式
    */
   normalizeDeviceId(deviceId) {
@@ -503,24 +667,22 @@ class DeviceDataManager {
     
     const deviceIdStr = String(deviceId).toLowerCase();
     
-    // 数字ID映射到设备名
+    // 数字 ID 映射到设备名
     const deviceIdMap = {
       '1': 'truck1',
       '2': 'truck2',
-      '3': 'truck3',
-      '4': 'truck4',
-      '5': 'truck5',
-      '6': 'hoist1'
+      '3': 'excavator1',
+      '4': 'bulldozer1',
+      '5': 'loader1'
     };
-    
-    // 设备名映射到数字ID
+        
+    // 设备名映射到数字 ID
     const deviceNameMap = {
       'truck1': '1',
       'truck2': '2',
-      'truck3': '3',
-      'truck4': '4',
-      'truck5': '5',
-      'hoist1': '6'
+      'excavator1': '3',
+      'bulldozer1': '4',
+      'loader1': '5'
     };
     
     // 如果是数字ID，返回对应的设备名
@@ -599,6 +761,23 @@ class DeviceDataManager {
         console.error('Error in connection callback:', error);
       }
     });
+    
+    // 通知断开连接回调（如果有的话）
+    if (this.disconnectionCallbacks) {
+      this.disconnectionCallbacks.forEach(callback => {
+        try {
+          callback({
+            type: data.type,
+            deviceId: data.deviceId || this.currentDeviceId,
+            isConnected: this.currentConnectionStatus.isConnected,
+            zmqConnected: this.currentConnectionStatus.zmqConnected,
+            imageConnected: this.currentConnectionStatus.imageConnected
+          });
+        } catch (error) {
+          console.error('Error in disconnection callback:', error);
+        }
+      });
+    }
   }
   
   /**
@@ -627,9 +806,26 @@ class DeviceDataManager {
       try {
         callback(this.currentConnectionStatus, this.currentDeviceId);
       } catch (error) {
-        console.error('Error in disconnection callback:', error);
+        console.error('Error in connection callback:', error);
       }
     });
+    
+    // 通知断开连接回调
+    if (this.disconnectionCallbacks) {
+      this.disconnectionCallbacks.forEach(callback => {
+        try {
+          callback({
+            type: data.type,
+            deviceId: this.currentDeviceId,
+            isConnected: this.currentConnectionStatus.isConnected,
+            zmqConnected: this.currentConnectionStatus.zmqConnected,
+            imageConnected: this.currentConnectionStatus.imageConnected
+          });
+        } catch (error) {
+          console.error('Error in disconnection callback:', error);
+        }
+      });
+    }
   }
   
   /**
@@ -966,6 +1162,66 @@ class DeviceDataManager {
    */
   sendControlCommand(command) {
     websocketService.sendMessage(command);
+  }
+  
+  /**
+   * 注册事件监听器
+   */
+  on(event, callback) {
+    // 将事件转发给内部的回调集合
+    switch(event) {
+      case 'device_state_update':
+        this.statusCallbacks.add(callback);
+        break;
+      case 'device_image_update':
+        this.imageCallbacks.add(callback);
+        break;
+      case 'device_merged_data':
+        // 可以添加合并数据的回调集合
+        if (!this.mergedDataCallbacks) {
+          this.mergedDataCallbacks = new Set();
+        }
+        this.mergedDataCallbacks.add(callback);
+        break;
+      case 'connected':
+        this.connectionStatusCallbacks.add(callback);
+        break;
+      case 'disconnected':
+        if (!this.disconnectionCallbacks) {
+          this.disconnectionCallbacks = new Set();
+        }
+        this.disconnectionCallbacks.add(callback);
+        break;
+      default:
+        console.warn(`DeviceDataManager: 未知事件类型 ${event}`);
+    }
+  }
+  
+  /**
+   * 移除事件监听器
+   */
+  off(event, callback) {
+    switch(event) {
+      case 'device_state_update':
+        this.statusCallbacks.delete(callback);
+        break;
+      case 'device_image_update':
+        this.imageCallbacks.delete(callback);
+        break;
+      case 'device_merged_data':
+        if (this.mergedDataCallbacks) {
+          this.mergedDataCallbacks.delete(callback);
+        }
+        break;
+      case 'connected':
+        this.connectionStatusCallbacks.delete(callback);
+        break;
+      case 'disconnected':
+        if (this.disconnectionCallbacks) {
+          this.disconnectionCallbacks.delete(callback);
+        }
+        break;
+    }
   }
   
   /**

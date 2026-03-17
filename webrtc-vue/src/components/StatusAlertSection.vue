@@ -60,6 +60,8 @@ export default {
         zmqConnected: false,
         imageConnected: false
       },
+      // 关键修复：添加缺失的currentDeviceId属性
+      currentDeviceId: null,
       // 用于取消订阅的函数
       unsubscribeStatus: null,
       unsubscribeAlerts: null,
@@ -69,6 +71,20 @@ export default {
   computed: {
     // 将API返回的设备状态数据映射到固定的9个字段中
     mappedDeviceStatus() {
+      // 强制刷新计算属性 - 解决Vue响应式问题
+      const forceUpdate = this.currentDeviceStatus && this.currentConnectionStatus ? Date.now() : 0;
+      
+      // 添加详细的连接状态诊断信息
+      console.log('🔍 StatusAlertSection 连接状态诊断:', {
+        forceUpdate,
+        isConnected: this.currentConnectionStatus.isConnected,
+        zmqConnected: this.currentConnectionStatus.zmqConnected,
+        imageConnected: this.currentConnectionStatus.imageConnected,
+        hasDeviceStatus: !!this.currentDeviceStatus,
+        deviceStatusKeys: this.currentDeviceStatus ? Object.keys(this.currentDeviceStatus) : [],
+        currentDeviceId: this.currentDeviceId
+      });
+      
       // 优先检查设备连接状态：如果设备未连接，显示"无信号"
       if (!this.currentConnectionStatus.isConnected) {
         return [
@@ -125,14 +141,14 @@ export default {
             color: '#151b2d' 
           },
           { 
-            id: 'plc_status', 
-            name: 'PLC状态', 
+            id: 'system_status', 
+            name: '系统状态', 
             value: '无信号', 
-            type: 'plc', 
+            type: 'system', 
             color: '#151b2d' 
           },
           
-          // 第三行：1个字段
+          // 第三行：1 个字段
           { 
             id: 'control_mode', 
             name: '控制模式', 
@@ -212,14 +228,14 @@ export default {
             color: '#151b2d' 
           },
           { 
-            id: 'plc_status', 
-            name: 'PLC状态', 
+            id: 'system_status', 
+            name: '系统状态', 
             value: '等待数据', 
-            type: 'plc', 
+            type: 'system', 
             color: '#151b2d' 
           },
           
-          // 第三行：1个字段
+          // 第三行：1 个字段
           { 
             id: 'control_mode', 
             name: '控制模式', 
@@ -240,7 +256,41 @@ export default {
       // 调试：输出接收到的完整数据
       console.log('DEBUG: currentDeviceStatus received:', this.currentDeviceStatus);
       
+      // 改进的数据提取逻辑 - 更加健壮地处理不同数据结构
+      const extractValue = (fieldName) => {
+        // 尝试多种路径获取数据
+        return this.currentDeviceStatus.content?.[fieldName] || 
+               this.currentDeviceStatus[fieldName] || 
+               this.currentDeviceStatus.data?.[fieldName] ||
+               '无信号';
+      };
+      
+      console.log('📊 数据提取诊断:', {
+        vehicle_left_running: extractValue('vehicle_left_running'),
+        vehicle_right_running: extractValue('vehicle_right_running'),
+        vehicle_vel_left: extractValue('vehicle_vel_left'),
+        vehicle_vel_right: extractValue('vehicle_vel_right'),
+        strLeftTurn: extractValue('strLeftTurn'),
+        strRightTurn: extractValue('strRightTurn'),
+        Sys_error_status: extractValue('Sys_error_status'),
+        ctrl_permission: extractValue('ctrl_permission'),
+        strDanger: extractValue('strDanger')
+      });
+      
       // 设备已连接且有数据时，显示实际状态数据
+      console.log('🔍 最终映射结果:', {
+        connection_status: '已连接',
+        left_wheel_rotation: extractValue('vehicle_left_running'),
+        right_wheel_rotation: extractValue('vehicle_right_running'),
+        left_wheel_speed: extractValue('vehicle_vel_left'),
+        right_wheel_speed: extractValue('vehicle_vel_right'),
+        left_steering: extractValue('strLeftTurn'),
+        right_steering: extractValue('strRightTurn'),
+        system_status: extractValue('Sys_error_status'),
+        control_mode: extractValue('ctrl_permission'),
+        external_hazard: extractValue('strDanger')
+      });
+      
       return [
         // 第一行：4个字段
         { 
@@ -253,21 +303,21 @@ export default {
         { 
           id: 'left_wheel_rotation', 
           name: '左轮转动', 
-          value: this.getStatusValue('vehicle_left_running', this.currentDeviceStatus.vehicle_left_running, '无信号'), 
+          value: this.getStatusValue('vehicle_left_running', extractValue('vehicle_left_running'), '无信号'), 
           type: 'rotation', 
           color: '#151b2d' 
         },
         { 
           id: 'right_wheel_rotation', 
           name: '右轮转动', 
-          value: this.getStatusValue('vehicle_right_running', this.currentDeviceStatus.vehicle_right_running, '无信号'), 
+          value: this.getStatusValue('vehicle_right_running', extractValue('vehicle_right_running'), '无信号'), 
           type: 'rotation', 
           color: '#151b2d' 
         },
         { 
           id: 'left_wheel_speed', 
           name: '左轮转速', 
-          value: this.getStatusValue('lv_speed_left', this.currentDeviceStatus.lv_speed_left, '无信号'), 
+          value: this.getStatusValue('vehicle_vel_left', extractValue('vehicle_vel_left'), '无信号'), 
           type: 'speed', 
           color: '#151b2d' 
         },
@@ -276,44 +326,44 @@ export default {
         { 
           id: 'right_wheel_speed', 
           name: '右轮转速', 
-          value: this.getStatusValue('lv_speed_right', this.currentDeviceStatus.lv_speed_right, '无信号'), 
+          value: this.getStatusValue('vehicle_vel_right', extractValue('vehicle_vel_right'), '无信号'), 
           type: 'speed', 
           color: '#151b2d' 
         },
         { 
           id: 'left_steering', 
           name: '左轮转向', 
-          value: this.getStatusValue('strLeftTurn', this.currentDeviceStatus.strLeftTurn, '无信号'), 
+          value: this.getStatusValue('strLeftTurn', extractValue('strLeftTurn'), '无信号'), 
           type: 'steering', 
           color: '#151b2d' 
         },
         { 
           id: 'right_steering', 
           name: '右轮转向', 
-          value: this.getStatusValue('strRightTurn', this.currentDeviceStatus.strRightTurn, '无信号'), 
+          value: this.getStatusValue('strRightTurn', extractValue('strRightTurn'), '无信号'), 
           type: 'steering', 
           color: '#151b2d' 
         },
         { 
-          id: 'plc_status', 
-          name: 'PLC状态', 
-          value: this.getStatusValue('plc_exception_status', this.currentDeviceStatus.plc_exception_status, '无信号'), 
-          type: 'plc', 
+          id: 'system_status', 
+          name: '系统状态', 
+          value: this.getStatusValue('Sys_error_status', extractValue('Sys_error_status'), 0),
+          type: 'system', 
           color: '#151b2d' 
         },
           
-        // 第三行：1个字段
+        // 第三行：1 个字段
         { 
           id: 'control_mode', 
           name: '控制模式', 
-          value: this.getStatusValue('ctrl_permission', this.currentDeviceStatus.ctrl_permission, '无信号'), 
+          value: this.getStatusValue('ctrl_permission', extractValue('ctrl_permission'), '无信号'), 
           type: 'control', 
           color: '#151b2d' 
         },
         {
           id: 'external_hazard',
           name: '外界危险源',
-          value: this.getStatusValue('strDanger', this.currentDeviceStatus.strDanger, '无信号'),
+          value: this.getStatusValue('strDanger', extractValue('strDanger'), '无信号'),
           type: 'hazard',
           color: '#151b2d'
         }
@@ -382,21 +432,37 @@ export default {
     getStatusValue(field, value, defaultValue) {
       // 首先检查是否有完整的设备状态数据可用
       const fullDeviceStatus = this.currentDeviceStatus || {};
-      
-      if (value === undefined || value === null) {
+          
+      // 增强的空值检查 - 处理可能的双重包装
+      let actualValue = value;
+          
+      // 如果value是对象且包含data字段，尝试从data中获取
+      if (typeof value === 'object' && value !== null && value.data) {
+        actualValue = value.data[field] || value[field];
+      }
+          
+      // 如果actualValue仍然是undefined或null，尝试从fullDeviceStatus中获取
+      if (actualValue === undefined || actualValue === null) {
+        actualValue = fullDeviceStatus[field] || 
+                     fullDeviceStatus.content?.[field] || 
+                     fullDeviceStatus.data?.[field];
+      }
+          
+      // 如果还是没有值，使用默认值
+      if (actualValue === undefined || actualValue === null) {
         // 特殊处理：检查完整的currentDeviceStatus中是否有Sys_error_status字段
         if (field === 'strDanger' && fullDeviceStatus.Sys_error_status === 1) {
           return '异常';
         }
         // 如果是转速字段且有数值，确保显示正确
-        if ((field === 'lv_speed_left' || field === 'lv_speed_right') && 
+        if ((field === 'vehicle_vel_left' || field === 'vehicle_vel_right') && 
             fullDeviceStatus[field] !== undefined && fullDeviceStatus[field] !== null) {
           const speedValue = Number(fullDeviceStatus[field]);
           return !isNaN(speedValue) ? `${speedValue} rpm` : defaultValue;
         }
         return defaultValue;
       }
-
+          
       // 根据字段类型格式化值
       switch (field) {
         case 'vehicle_left_running':
@@ -410,7 +476,15 @@ export default {
         case 'alarm_info1':
         case 'alarm_info2':
           return value !== 0 ? '异常' : '正常';
-        case 'plc_exception_status':
+        case 'Sys_error_status':
+          // 【系统状态】0=正常，1=异常
+        if (value === 0 || value === '0' || value === false) {
+            return '正常';
+          } else if (value === 1 || value === '1' || value === true) {
+            return '异常';
+          }
+          return value !== 0 ? '异常' : '正常';
+        case 'plc_driving_err':
           return value !== 0 ? '异常' : '正常';
         case 'ctrl_permission':
           if (value === 'RMT') return '远遥';

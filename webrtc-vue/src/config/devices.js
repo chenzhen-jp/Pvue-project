@@ -1,13 +1,12 @@
 // 设备列表配置文件
-// 注意：此配置主要用于前端界面显示，实际设备信息以统一配置为准
 const devicesConfig = {
-  // 默认WebSocket连接配置
+  // 默认WebSocket连接配置（如果设备没有单独配置）
   default_websocket: {
-    ip: '192.168.10.64',
+    ip: '192.168.17.202',
     port: 8080
   },
   
-  // 设备列表（界面显示用）
+  // 设备列表
   devices: [
     { id: 1, name: '运输车1号', status: 'status-normal', connected: false, position: { top: '30%', left: '35%' }, websocket: { ip: '192.168.10.64', port: 8080 } },
     { id: 2, name: '运输车2号', status: 'status-poor', connected: false, position: { top: '60%', left: '50%' }, websocket: { ip: '192.168.10.64', port: 8081 } },

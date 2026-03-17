@@ -4,7 +4,7 @@
  */
 
 // 使用环境变量或默认值，从配置文件获取API基础URL
-const BASE_URL = process.env.VUE_APP_API_BASE_URL || 'http://192.168.10.64:8000/api'; // 中间件代理地址
+const BASE_URL = process.env.VUE_APP_API_BASE_URL || 'http://192.168.17.202:8000/api'; // 中间件代理地址
 
 class ImageProcessingAPI {
   /**

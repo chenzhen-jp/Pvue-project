@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# coding=utf-8
 """
 统一配置管理工具
 用于生成和同步各个子系统的配置文件
@@ -138,7 +139,7 @@ class ConfigManager:
                 "name": device_info['name'],
                 "status": device_info['frontend']['status'],
                 "position": device_info['frontend']['position'],
-                "websocket": device_info['frontend']['websocket']
+                "mywebsocket": device_info['frontend']['mywebsocket']
             }
             devices.append(device)
         

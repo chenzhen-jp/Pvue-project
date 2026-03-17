@@ -209,21 +209,25 @@ export default {
 
     // 处理统一数据管理器的合并数据
     handleMergedData(obstacleData, connectionStatus) {
+      // 处理数据结构兼容性：支持新旧格式
+      const actualData = obstacleData.data || obstacleData;
+      
       if (LOG_CONFIG.ENABLE_DEBUG) {
         console.log('障碍检测 - 收到合并数据:', obstacleData);
+        console.log('实际处理数据:', actualData);
         console.log('当前组件关注的设备ID:', this.currentDeviceId);
         console.log('消息所属设备ID:', obstacleData.device);
       }
       
       try {
         // 检查是否有图像数据
-        if (obstacleData.image && obstacleData.image.data) {
+        if (actualData.image && actualData.image.data) {
           // 验证消息是否属于当前设备（由于deviceDataManager已经处理了设备过滤，这里不需要再次过滤）
           // 但我们可以额外验证以确保数据完整性
-          const deviceIdMatches = this.isDeviceMatch(obstacleData.device, this.currentDeviceId);
+          const deviceIdMatches = this.isDeviceMatch(actualData.device || obstacleData.device, this.currentDeviceId);
           
           if (deviceIdMatches) {
-            this.processImageMessage(obstacleData);
+            this.processImageMessage(actualData);
           } else {
             if (LOG_CONFIG.ENABLE_DEBUG) {
               console.log('障碍检测组件：忽略不属于当前设备的数据', { 

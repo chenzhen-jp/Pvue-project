@@ -23,8 +23,8 @@ app.mount('#app')
 export { app }
 
 // 导入 WebRTC 配置并设置为全局
-import FRONTEND_CONFIG from './config/frontend-config.js'
-window.FRONTEND_CONFIG = FRONTEND_CONFIG
+import { webrtcConfig } from './config/app-config.js'
+window.webrtcConfig = webrtcConfig
 
 // 导入 WebRTC 服务
 import webRTCService from './services/webRTCService.js'

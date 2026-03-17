@@ -326,50 +326,139 @@ export default {
       console.log('🔍 currentDeviceStatus 类型:', typeof this.currentDeviceStatus);
       console.log('🔍 hasControl:', this.hasControl);
       
+      // 首先检查设备是否已连接
+      const isDeviceConnected = this.currentDeviceStatus && 
+                               Object.keys(this.currentDeviceStatus).length > 0 &&
+                               this.currentDeviceStatus.dispstatus !== undefined;
+      
+      if (!isDeviceConnected) {
+        console.log('❌ 设备未连接，控制权无效');
+        return false;
+      }
+      
       // 检查设备状态中是否有控制模式信息
       if (this.currentDeviceStatus && typeof this.currentDeviceStatus === 'object') {
-        const controlModeValue = this.currentDeviceStatus.control_mode || 
-                                this.currentDeviceStatus.ctrl_permission || 
-                                this.currentDeviceStatus.controlMode ||
-                                this.currentDeviceStatus.mode;
+        // 支持更多字段名称和值的匹配
+        const controlFields = [
+          'control_mode',
+          'ctrl_permission', 
+          'controlMode',
+          'mode',
+          'ctrlMode',
+          'control_permission'
+        ];
         
-        console.log('🔍 可能的控制模式值:', {
-          control_mode: this.currentDeviceStatus.control_mode,
-          ctrl_permission: this.currentDeviceStatus.ctrl_permission,
-          controlMode: this.currentDeviceStatus.controlMode,
-          mode: this.currentDeviceStatus.mode,
-          foundValue: controlModeValue
+        // 特殊处理：优先检查 ctrl_permission 字段
+        const ctrlPermission = this.currentDeviceStatus.ctrl_permission;
+        if (ctrlPermission !== undefined && ctrlPermission !== null) {
+          const ctrlPermStr = String(ctrlPermission).toLowerCase().trim();
+          // 只有 RMT/REMOTE/JOYSTICK 才表示有效的远摇控制权限
+          const activePermissionValues = ['rmt', 'remote', 'joystick', '手动', '手動'];
+          // PAD/PLC/LOCAL 都表示无远摇控制权限
+          const inactivePermissionValues = ['pad', 'plc', 'local', 'none', '无', '無'];
+                
+          if (activePermissionValues.includes(ctrlPermStr)) {
+            console.log('✅ ctrl_permission 检测到有效远摇控制权限:', ctrlPermStr);
+            return true;
+          }
+                
+          if (inactivePermissionValues.includes(ctrlPermStr)) {
+            console.log('❌ ctrl_permission 检测到无远摇控制权限:', ctrlPermStr);
+            return false;
+          }
+        }
+              
+        let controlModeValue = undefined;
+        let foundField = '';
+              
+        // 查找第一个存在的控制字段（排除 ctrl_permission，因为已经检查过）
+        const otherControlFields = ['control_mode', 'controlMode', 'mode'];
+        for (const field of otherControlFields) {
+          if (this.currentDeviceStatus[field] !== undefined && 
+              this.currentDeviceStatus[field] !== null) {
+            controlModeValue = this.currentDeviceStatus[field];
+            foundField = field;
+            break;
+          }
+        }
+        
+        console.log('🔍 控制权限字段检查:', {
+          foundField: foundField,
+          controlModeValue: controlModeValue,
+          allFields: {
+            control_mode: this.currentDeviceStatus.control_mode,
+            ctrl_permission: this.currentDeviceStatus.ctrl_permission,
+            controlMode: this.currentDeviceStatus.controlMode,
+            mode: this.currentDeviceStatus.mode
+          }
         });
         
-        // 处理大小写不敏感比较
-        if (controlModeValue !== undefined && controlModeValue !== null) {
-          const isActive = String(controlModeValue).toLowerCase() === 'pad';
-          console.log('🔧 控制权状态计算 (control_mode):', {
-            controlModeValue: controlModeValue,
-            isActive: isActive,
+        // 如果找到了控制字段
+        if (controlModeValue !== undefined) {
+          const controlValueStr = String(controlModeValue).toLowerCase().trim();
+          
+          console.log('🔧 控制权限值处理:', {
+            originalValue: controlModeValue,
+            processedValue: controlValueStr,
             hasControl: this.hasControl
           });
           
-          // 如果是PAD状态，直接返回true，不需要检查hasControl
-          if (String(controlModeValue).toLowerCase() === 'pad') {
-            console.log('✅ 检测到PAD控制权限，直接返回true');
+          // 支持多种表示"有远摇控制权限"的值 - 优先支持远摇模式
+          const activeValues = ['rmt', 'remote', 'joystick', 'manual', 'enabled', 'true', '1', '手動', '手动'];
+          // PAD/PLC/LOCAL 都表示无远摇控制权限
+          const inactiveValues = ['pad', 'plc', 'local', 'none', 'disabled', 'false', '0', '', '無', '无'];
+          
+          // 检查是否是有控制权限的状态
+          if (activeValues.includes(controlValueStr)) {
+            console.log('✅ 检测到有效控制权限:', controlValueStr);
             return true;
           }
           
-          // 如果是其他明确的状态，返回false
-          if (String(controlModeValue).toLowerCase() === 'none' || 
-              String(controlModeValue).toLowerCase() === 'plc') {
-            console.log('❌ 检测到无控制权限或PLC控制，返回false');
+          // 检查是否是无控制权限的状态
+          if (inactiveValues.includes(controlValueStr)) {
+            console.log('❌ 检测到无控制权限:', controlValueStr);
             return false;
           }
           
-          return isActive;
+          // 如果是数字类型，非零表示有控制权限
+          if (typeof controlModeValue === 'number' && controlModeValue !== 0) {
+            console.log('✅ 检测到数字形式的有效控制权限:', controlModeValue);
+            return true;
+          }
+          
+          // 如果是布尔类型
+          if (typeof controlModeValue === 'boolean') {
+            console.log('🔧 检测到布尔形式的控制权限:', controlModeValue);
+            return controlModeValue;
+          }
+          
+          console.log('⚠️ 未知的控制权限值，使用默认判断:', controlValueStr);
+        } else {
+          console.log('⚠️ 未找到任何控制权限字段');
+          
+          // 特殊处理：如果连接状态良好但没有控制字段，可以根据设备状态判断
+          if (this.currentDeviceStatus && Object.keys(this.currentDeviceStatus).length > 5) {
+            console.log('💡 检测到设备状态数据丰富但无控制字段');
+            // 根据设备的实际运行状态来判断是否应该有控制权限
+            const isDeviceRunning = this.currentDeviceStatus.vehicle_left_running === 1 || 
+                                  this.currentDeviceStatus.vehicle_right_running === 1;
+            
+            if (isDeviceRunning) {
+              console.log('💡 设备正在运行，假设具有基本控制权限');
+              return true;
+            } else {
+              console.log('💡 设备未运行，无控制权限');
+              return false;
+            }
+          }
         }
       }
       
-      // 如果没有找到控制模式信息，回退到原来的hasControl状态
-      console.log('🔧 使用回退控制权状态:', this.hasControl);
-      return this.hasControl;
+      // 如果没有找到控制模式信息，或者数据为空，回退到hasControl状态
+      const fallbackResult = this.hasControl && isDeviceConnected;
+      console.log('🔧 使用回退控制权状态:', fallbackResult);
+      
+      return fallbackResult;
     }
   },
   watch: {
@@ -476,7 +565,16 @@ export default {
       
       // 只有在需要时才发送停止指令
       if (sendStopCommand) {
-        this.sendSteeringEvent(0, 0);
+        // 发送归中事件，但不发送 API 调用，由父组件决定是调用 stop 还是 move(0)
+        this.$emit('steering-move', {
+          x: 50,
+          y: 50,
+          normalizedX: 0,
+          normalizedY: 0,
+          rawX: 50,
+          rawY: 50,
+          isStopCommand: true  // 标记这是停止命令
+        });
       }
     },
     
@@ -488,18 +586,19 @@ export default {
     // 发送方向盘事件
     sendSteeringEvent(x, y) {
       const now = Date.now();
-      console.log(`📡 发送方向盘事件: x=${x}, y=${y}, 时间间隔=${now - this.lastSendTime}ms`);
-      
+      console.log(`📡 发送方向盘事件：x=${x}, y=${y}, 时间间隔=${now - this.lastSendTime}ms`);
+          
       // 应用节流机制
       if (now - this.lastSendTime < this.throttleDelay) {
         console.log(`⏳ 节流中，跳过发送`);
         return; // 如果未超过节流时间，则返回
       }
-      
-      // 将-1,0,1坐标转换为百分比坐标 (0-100)
+          
+      // 将 -1,0,1 坐标转换为百分比坐标 (0-100)
+      // 注意：Y 轴需要反转，因为 UI 上的"上"（y=-1）对应车辆前进，应该发送较大的 Y 值
       const percentX = Math.round(((x + 1) / 2) * 100);
-      const percentY = Math.round(((y + 1) / 2) * 100);
-      
+      const percentY = Math.round(((-y + 1) / 2) * 100); // 反转 Y 轴
+          
       // 发送事件给父组件
       this.$emit('steering-move', {
         x: percentX,
@@ -509,7 +608,7 @@ export default {
         rawX: percentX,
         rawY: percentY
       });
-      
+          
       // 更新最后发送的时间
       this.lastSendTime = now;
     },

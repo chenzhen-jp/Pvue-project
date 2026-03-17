@@ -1,5 +1,5 @@
 import { createStore } from 'vuex'
-import FRONTEND_CONFIG from '@/config/frontend-config.js'
+import { webrtcConfig } from '@/config/app-config.js'
 
 export default createStore({
   state: {

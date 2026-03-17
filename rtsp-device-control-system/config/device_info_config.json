@@ -1,0 +1,58 @@
+[
+  {
+    "name": "truck1",
+    "device_info": {
+      "id": 1,
+      "caption": "运输车 1 号",
+      "devtype": "Truck",
+      "ip": "192.168.17.33"
+    },
+    "ports": {
+      "req_port": 6555,
+      "state_port": 6556,
+      "image_port": 5559
+    }
+  },
+  {
+    "name": "truck2",
+    "device_info": {
+      "id": 2,
+      "caption": "运输车2号",
+      "devtype": "Truck",
+      "ip": "192.168.17.153"
+    },
+    "ports": {
+      "req_port": 6555,
+      "state_port": 6556,
+      "image_port": 5559
+    }
+  },
+  {
+    "name": "excavator1",
+    "device_info": {
+      "id": 3,
+      "caption": "挖掘机1号",
+      "devtype": "Excavator",
+      "ip": "192.168.10.254"
+    },
+    "ports": {
+      "req_port": 6555,
+      "state_port": 6556,
+      "image_port": 5559
+    }
+  },
+  {
+    "name": "bulldozer1",
+    "device_info": {
+      "id": 4,
+      "caption": "推土机1号",
+      "devtype": "Bulldozer",
+      "ip": "192.168.10.250"
+    },
+    "ports": {
+      "req_port": 6555,
+      "state_port": 6556,
+      "image_port": 5559
+    }
+  }
+]

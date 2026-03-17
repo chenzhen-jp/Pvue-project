@@ -1,0 +1,37 @@
+[
+  {
+    "id": 1,
+    "name": "运输车1号",
+    "status": "status-normal",
+    "position": { "top": "30%", "left": "35%" },
+    "websocket": { "ip": "localhost", "port": 8080 }
+  },
+  {
+    "id": 2,
+    "name": "运输车2号", 
+    "status": "status-poor",
+    "position": { "top": "60%", "left": "50%" },
+    "websocket": { "ip": "localhost", "port": 8081 }
+  },
+  {
+    "id": 3,
+    "name": "运输车3号",
+    "status": "status-disconnected", 
+    "position": { "top": "40%", "left": "70%" },
+    "websocket": { "ip": "localhost", "port": 8082 }
+  },
+  {
+    "id": 4,
+    "name": "挖掘机1号",
+    "status": "status-normal",
+    "position": { "top": "20%", "left": "25%" },
+    "websocket": { "ip": "localhost", "port": 8083 }
+  },
+  {
+    "id": 5,
+    "name": "推土机1号",
+    "status": "status-normal",
+    "position": { "top": "70%", "left": "35%" },
+    "websocket": { "ip": "localhost", "port": 8084 }
+  }
+]
